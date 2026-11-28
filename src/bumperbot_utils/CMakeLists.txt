@@ -9,11 +9,16 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
 
 include_directories(include)
 
 add_executable(bumperbot_trajectory src/bumperbot_trajectory.cpp)
 ament_target_dependencies(bumperbot_trajectory rclcpp nav_msgs geometry_msgs)
+
+add_executable(safety_stop src/safety_stop.cpp)
+ament_target_dependencies(safety_stop rclcpp std_msgs sensor_msgs)
 
 install(
   DIRECTORY include
@@ -23,6 +28,7 @@ install(
 install(
   TARGETS
   bumperbot_trajectory
+  safety_stop
   DESTINATION lib/${PROJECT_NAME}
 )
 
