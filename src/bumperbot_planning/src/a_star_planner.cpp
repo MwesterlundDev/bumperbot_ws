@@ -8,7 +8,7 @@
 
 namespace bumperbot_planning
 {
-  AStarPlanner::AStarPlanner() : Node("dijkstra_planner")
+  AStarPlanner::AStarPlanner() : Node("a_star_planner")
   {
     tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);

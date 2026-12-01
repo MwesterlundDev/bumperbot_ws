@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "bumperbot_motion/pd_motion_planner.hpp"
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
@@ -12,6 +14,8 @@ namespace bumperbot_motion
   , step_size_(0.2)
   , max_linear_velocity_(0.3)
   , max_angular_velocity_(1.0)
+  , prev_linear_error_(0.0)
+  , prev_angular_error_(0.0)
   {
     declare_parameter<double>("kp", kp_);
     declare_parameter<double>("kd", kd_);
@@ -36,6 +40,7 @@ namespace bumperbot_motion
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
     control_loop = create_wall_timer(std::chrono::milliseconds(100), std::bind(&PDMotionPlanner::controlLoop, this));
+    last_cycle_time_ = get_clock()->now();
   }
 
   void PDMotionPlanner::pathCallback(const nav_msgs::msg::Path::SharedPtr path)
@@ -64,6 +69,55 @@ namespace bumperbot_motion
       RCLCPP_ERROR(get_logger(), "Unable to transform plan into robot frame");
       return;
     }
+
+    geometry_msgs::msg::PoseStamped robot_pose_stamped;
+    robot_pose_stamped.header.frame_id = robot_pose.header.frame_id;
+    robot_pose_stamped.pose.position.x = robot_pose.transform.translation.x;
+    robot_pose_stamped.pose.position.y = robot_pose.transform.translation.y;
+    robot_pose_stamped.pose.orientation = robot_pose.transform.rotation;
+
+    geometry_msgs::msg::PoseStamped next_pose = getNextPose(robot_pose_stamped);
+    double distance = getEuclideanDistance(next_pose, robot_pose_stamped);
+
+    if (distance <= 0.1)
+    {
+      RCLCPP_INFO(get_logger(), "Goal reached!");
+      global_plan_.poses.clear();
+      return;
+    }
+
+    next_pose_pub_->publish(next_pose);
+
+    tf2::Transform robot_tf, next_pose_tf, next_pose_robot_tf;
+    tf2::fromMsg(robot_pose_stamped.pose, robot_tf);
+    tf2::fromMsg(next_pose.pose, next_pose_tf);
+
+    next_pose_robot_tf = robot_tf.inverse() * next_pose_tf;
+
+    double linear_error = next_pose_robot_tf.getOrigin().getX();
+    double angular_error = next_pose_robot_tf.getOrigin().getY();
+
+    double dt = (get_clock()->now() - last_cycle_time_).seconds();
+    double linear_error_derivative = (linear_error - prev_linear_error_) / dt;
+    double angular_error_derivative = (angular_error - prev_angular_error_) / dt;
+
+    geometry_msgs::msg::Twist cmd_vel;
+    cmd_vel.linear.x = std::clamp(
+      kp_ * linear_error + kd_ * linear_error_derivative,
+      -max_linear_velocity_,
+      max_linear_velocity_
+    );
+    cmd_vel.angular.z = std::clamp(
+      kp_ * angular_error + kd_ * angular_error_derivative,
+      -max_angular_velocity_,
+      max_angular_velocity_
+    );
+
+    cmd_pub_->publish(cmd_vel);
+
+    last_cycle_time_ = get_clock()->now();
+    prev_linear_error_ = linear_error;
+    prev_angular_error_ = angular_error;
   }
 
   bool PDMotionPlanner::transformPlan(const std::string &frame)
@@ -90,6 +144,30 @@ namespace bumperbot_motion
 
     global_plan_.header.frame_id = frame;
     return true;
+  }
+
+  geometry_msgs::msg::PoseStamped PDMotionPlanner::getNextPose(const geometry_msgs::msg::PoseStamped &robot_pose)
+  {
+    auto next_pose = global_plan_.poses.back();
+    for (auto pose_it = global_plan_.poses.rbegin(); pose_it != global_plan_.poses.rend(); ++pose_it)
+    {
+      double distance = getEuclideanDistance(robot_pose, *pose_it);
+
+      if (distance > step_size_)
+      {
+        next_pose = *pose_it;
+      } else {
+        break;
+      }
+    }
+
+    return next_pose;
+  }
+
+  double PDMotionPlanner::getEuclideanDistance(const geometry_msgs::msg::PoseStamped &start, const geometry_msgs::msg::PoseStamped &end) {
+    double dx = end.pose.position.x - start.pose.position.x;
+    double dy = end.pose.position.y - start.pose.position.y;
+    return std::sqrt(dx * dx + dy * dy);
   }
 }
 

@@ -17,6 +17,9 @@ include_directories(include)
 add_executable(pd_motion_planner src/pd_motion_planner.cpp)
 ament_target_dependencies(pd_motion_planner rclcpp nav_msgs geometry_msgs tf2_ros tf2_geometry_msgs)
 
+add_executable(pure_persuit src/pure_persuit.cpp)
+ament_target_dependencies(pure_persuit rclcpp nav_msgs geometry_msgs tf2_ros tf2_geometry_msgs)
+
 install(
   DIRECTORY include
   DESTINATION include
@@ -25,6 +28,7 @@ install(
 install(
   TARGETS
   pd_motion_planner
+  pure_persuit
   DESTINATION lib/${PROJECT_NAME}
 )
 
