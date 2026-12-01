@@ -1,0 +1,1 @@
+__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia ros2 launch bumperbot_description gazebo.launch.py
